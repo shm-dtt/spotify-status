@@ -26,6 +26,9 @@ const SpotifyStatus: React.FC<{
   const containerRef = useRef<HTMLDivElement>(null);
   const [shouldScroll, setShouldScroll] = useState(false);
 
+  // Only show the status while a track is actively playing
+  const visible = !offline && result.isPlaying && !!result.title && !!result.artist;
+
   // Unified Effect for Resize and Overflow Handling
   useEffect(() => {
     const updateScrollBehavior = () => {
@@ -48,7 +51,7 @@ const SpotifyStatus: React.FC<{
     window.addEventListener("resize", updateScrollBehavior);
 
     return () => window.removeEventListener("resize", updateScrollBehavior);
-  }, [result]);
+  }, [result, visible]);
 
   // Polling Data Fetch
   useEffect(() => {
@@ -71,17 +74,9 @@ const SpotifyStatus: React.FC<{
     return () => clearInterval(interval);
   }, []);
 
-  // Hide component if offline or not playing, show fallback
-  // if (offline || !result.isPlaying) {
-  //   return fallback || null;
-  // }
+  if (!visible) return null;
 
-  const scrollingText =
-    !offline && result.title && result.artist
-      ? result.isPlaying
-        ? `${result.title} by ${result.artist}`
-        : `Paused: ${result.title} by ${result.artist}`
-      : "Sorry, not listening to Spotify right now. Check again later.";
+  const scrollingText = `${result.title} by ${result.artist}`;
 
   return (
     <div className="flex items-center gap-2">
@@ -89,7 +84,7 @@ const SpotifyStatus: React.FC<{
         <SpotifyLogo
           width={16}
           height={16}
-          color={!offline && result.isPlaying ? "#25d865" : "#a3a3a3"}
+          color="#25d865"
         />
       </div>
       <div ref={containerRef} className="w-full inline-block overflow-hidden">
