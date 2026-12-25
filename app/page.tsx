@@ -3,7 +3,8 @@ import SpotifyStatus from "@/components/SpotifyStatus/SpotifyStatus";
 import Link from "next/link";
 
 export default async function Home() {
-  const initialData = await getNowPlayingItem();
+  // Never let a Spotify failure or stall take the whole page down
+  const initialData = await getNowPlayingItem().catch(() => false as const);
   return (
     <div className="mx-4 flex flex-col gap-12">
       <SpotifyStatus initialData={initialData} />

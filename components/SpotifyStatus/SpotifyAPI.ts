@@ -6,11 +6,12 @@ type SpotifyNowPlaying = {
   title: string;
 };
 
-const client_id = process.env.NEXT_PUBLIC_SPOTIFY_CLIENT_ID;
-const client_secret = process.env.NEXT_PUBLIC_SPOTIFY_CLIENT_SECRET;
-const refresh_token = process.env.NEXT_PUBLIC_SPOTIFY_REFRESH_TOKEN;
+const client_id = process.env.SPOTIFY_CLIENT_ID;
+const client_secret = process.env.SPOTIFY_CLIENT_SECRET;
+const refresh_token = process.env.SPOTIFY_REFRESH_TOKEN;
 
 const TOKEN_EXPIRY_BUFFER = 60 * 1000; // 60 seconds
+const REQUEST_TIMEOUT = 5000; // 5 seconds per Spotify request
 const NOW_PLAYING_TTL =
   Number(process.env.SPOTIFY_NOW_PLAYING_CACHE_TTL ?? 10000);
 
@@ -65,9 +66,20 @@ const getAccessToken = async () => {
       grant_type: "refresh_token",
       refresh_token,
     }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT),
   });
 
+  if (!response.ok) {
+    throw new Error(
+      `Spotify token request failed with status ${response.status}. Check SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET and SPOTIFY_REFRESH_TOKEN.`,
+    );
+  }
+
   const data = await response.json();
+  if (!data.access_token) {
+    throw new Error("Spotify token response did not include an access_token");
+  }
 
   // Cache the new token with expiration
   // Spotify tokens typically expire in 1 hour (3600 seconds)
@@ -92,6 +104,7 @@ const fetchNowPlayingFromSpotify = async () => {
       // Add cache control headers to prevent caching
       cache: "no-store",
       next: { revalidate: 0 },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT),
     },
   );
 
@@ -109,6 +122,7 @@ const fetchRecentlyPlayed = async () => {
       },
       cache: "no-store",
       next: { revalidate: 0 },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT),
     },
   );
 
@@ -133,7 +147,7 @@ export async function getNowPlaying(
   }
 
   const response = await fetchNowPlayingFromSpotify();
-  
+
   // If nothing is currently playing (204), try to get recently played
   if (response.status === 204) {
     try {
@@ -174,7 +188,7 @@ export async function getNowPlaying(
     return false;
   }
 
-  if (response.status > 400) {
+  if (!response.ok) {
     // On error, try to return last played track if available
     if (lastPlayedTrack) {
       return { ...lastPlayedTrack, isPlaying: false };
@@ -187,6 +201,10 @@ export async function getNowPlaying(
   }
 
   const song = await response.json();
+  if (!song?.item) {
+    // e.g. ads or unsupported item types have no track info
+    return false;
+  }
   const artist = song.item.artists[0].name;
   const isPlaying = song.is_playing;
   const title = song.item.name;
